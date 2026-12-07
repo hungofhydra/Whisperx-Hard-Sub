@@ -249,7 +249,7 @@ class MainWindow(QMainWindow):
         g.addWidget(self.batch_label, 4, 0)
         self.batch_spin = QSpinBox()
         self.batch_spin.setRange(1, 64)
-        self.batch_spin.setValue(16)
+        self.batch_spin.setValue(8)
         g.addWidget(self.batch_spin, 4, 1)
 
         self.align_check = QCheckBox("Precise alignment (downloads a wav2vec2 model, needs internet)")

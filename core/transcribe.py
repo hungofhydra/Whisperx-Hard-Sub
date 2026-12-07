@@ -68,6 +68,11 @@ class Transcriber:
         import torch  # noqa: F401
 
         label = "faster-whisper" if engine == ENGINE_FASTER_WHISPER else "WhisperX"
+        if device == "cuda" and compute_type == "float32":
+            # float32 doubles VRAM use with no real accuracy gain for Whisper
+            self.log("float32 on CUDA wastes VRAM, using float16 instead.")
+            compute_type = "float16"
+
         self.log(f"Loading {label} model '{model_size}' on {device} ({compute_type})...")
         try:
             self.model = self._load_model(model_size, device, compute_type)
@@ -105,7 +110,32 @@ class Transcriber:
                 language_code=self.language, device=self.device
             )
 
+    def _free_gpu(self):
+        gc.collect()
+        try:
+            import torch
+
+            if self.device == "cuda" and torch.cuda.is_available():
+                torch.cuda.empty_cache()
+        except Exception:
+            pass
+
     def transcribe_file(self, audio_path: Path, batch_size: int = 16) -> List[Segment]:
+        """Transcribe one file, retrying with a smaller batch on CUDA out-of-memory."""
+        try:
+            while True:
+                try:
+                    return self._transcribe_file(audio_path, batch_size)
+                except RuntimeError as e:
+                    if "out of memory" not in str(e).lower() or batch_size <= 1:
+                        raise
+                    batch_size = max(1, batch_size // 2)
+                    self.log(f"  CUDA out of memory, retrying with batch size {batch_size}...")
+                    self._free_gpu()
+        finally:
+            self._free_gpu()
+
+    def _transcribe_file(self, audio_path: Path, batch_size: int) -> List[Segment]:
         self.log(f"Transcribing: {audio_path.name}")
         audio = None
         if self.engine == ENGINE_FASTER_WHISPER:
