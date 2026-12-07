@@ -62,6 +62,11 @@ class Transcriber:
         self.engine = engine
         self._whisperx = None  # imported lazily so the GUI can start without torch loaded
 
+        # Import torch BEFORE ctranslate2/faster-whisper/whisperx. ctranslate2 ships
+        # its own (older) cudnn64_9.dll; if it loads first, torch/pyannote fail with
+        # "Could not load symbol cudnnGetLibConfig. Error code 127".
+        import torch  # noqa: F401
+
         label = "faster-whisper" if engine == ENGINE_FASTER_WHISPER else "WhisperX"
         self.log(f"Loading {label} model '{model_size}' on {device} ({compute_type})...")
         try:
